@@ -1,0 +1,135 @@
+# TaskRelay
+
+A distributed job scheduler. Users create one-time or cron jobs over a REST API; several identical
+workers share the work through PostgreSQL. If a worker crashes, another one recovers its jobs.
+
+Stack: Java 21, Spring Boot 4.2, Spring Data JPA + JdbcClient, PostgreSQL 17, Flyway, JUnit 5, Mockito,
+Testcontainers, Docker Compose, GitHub Actions, springdoc OpenAPI, Actuator + Prometheus.
+No Kafka, Redis or Kubernetes: PostgreSQL row locks do the coordination.
+
+## How it works
+
+```
+             POST /api/jobs                       every worker, every 1 s
+ client ───────────────────► jobs ──┐       ┌──────────────────────────────────┐
+                                    │       │ 1. claim due runs (short tx,     │
+              CronPlanner (5 s) ────┼──► job_runs   FOR UPDATE SKIP LOCKED)    │
+              ONE_TIME: on create ──┘       │ 2. execute on bounded pool (no tx)│
+                                            │ 3. heartbeat renews 30 s lease    │
+                                            │ 4. save result only if            │
+                                            │    (worker_id, claim_number) match│
+                                            └──────────────────────────────────┘
+```
+
+* **jobs** hold the definition; **job_runs** hold one row per execution slot (`UNIQUE (job_id, scheduled_time)`).
+* Run states: `SCHEDULED → RUNNING → SUCCESS`, or on failure back to `SCHEDULED` with a later `run_at`
+  (exponential backoff + jitter), or `DEAD` after `maxAttempts`.
+* Claiming stamps `worker_id`, increments `claim_number` and sets `lease_until = now + 30 s`.
+  A run whose lease expired (its worker crashed) is due again and another worker reclaims it.
+* Every write after the claim has `WHERE worker_id = ? AND claim_number = ?`, so a slow old worker
+  cannot overwrite the result of the worker that reclaimed the run.
+* Delivery is at-least-once. Each run has a stable idempotency key (`job-<jobId>-<scheduledEpochMs>`),
+  sent to HTTP targets as the `Idempotency-Key` header.
+* Times are stored in UTC (`TIMESTAMPTZ`); each cron job is evaluated in its own `timeZone`.
+
+Code map:
+
+| Package | What |
+|---|---|
+| `api` | REST controllers and DTOs |
+| `service` | `JobService`: create/get/list/pause/resume, runs, retry |
+| `job` | JPA entities, repositories, `CronSchedule` |
+| `worker` | `Worker` (poller + pool + heartbeat), `RunStore` (all claim/lease SQL), `RunExecutor`, `RetryPolicy`, metrics |
+| `cron` | `CronPlanner`: turns cron schedules into `job_runs` |
+| `handler` | `JobHandler` + `LOG_MESSAGE`, `HTTP_CALL` (host allowlist, timeouts, no redirects) |
+| `security` | `ApiKeyFilter`: `X-API-Key` header on `/api/**` |
+| `error` | One error format for every endpoint |
+
+## Run it
+
+Needs Java 21 and Docker Desktop.
+
+```powershell
+docker compose up -d --build
+```
+
+This starts PostgreSQL and three identical instances (API + worker each) on ports 8081, 8082 and 8083.
+The demo API key is `local-demo-key-change-me` (set `TASKRELAY_API_KEY` to change it).
+
+* Swagger UI: http://localhost:8081/swagger-ui.html (click **Authorize**, paste the key)
+* Health: http://localhost:8081/actuator/health
+* Metrics: http://localhost:8081/actuator/prometheus (`taskrelay_runs_*`)
+
+Run a single instance against the compose database instead:
+
+```powershell
+docker compose up -d postgres
+$env:TASKRELAY_API_KEY = 'local-dev-key-0123456789'
+.\mvnw.cmd spring-boot:run
+```
+
+### Example
+
+```powershell
+$h = @{ 'X-API-Key' = 'local-demo-key-change-me' }
+$body = '{"name":"hello","type":"LOG_MESSAGE","scheduleType":"ONE_TIME","runAt":"2026-12-30T08:00:00Z","payload":{"message":"hi"}}'
+Invoke-RestMethod -Method Post http://localhost:8081/api/jobs -Headers $h -ContentType 'application/json' -Body $body
+```
+
+Cron uses Spring's 6-field format (`second minute hour day month weekday`):
+
+```json
+{ "name": "nightly report", "type": "HTTP_CALL", "scheduleType": "CRON",
+  "cronExpression": "0 0 2 * * *", "timeZone": "Asia/Kolkata", "maxAttempts": 5,
+  "payload": { "url": "https://httpbin.org/post", "method": "POST", "body": "{}" } }
+```
+
+## API
+
+All `/api/**` calls need the `X-API-Key` header.
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/api/jobs` | 201 + `Location`. 400 on invalid input, bad cron/zone, or host not allowed |
+| GET | `/api/jobs?page=0&size=20` | Newest first, `size` ≤ 100 |
+| GET | `/api/jobs/{id}` | 404 if missing |
+| POST | `/api/jobs/{id}/pause` | Stops new claims (and cron planning). Idempotent |
+| POST | `/api/jobs/{id}/resume` | Cron jobs skip fire times missed while paused |
+| GET | `/api/jobs/{id}/runs?page=0&size=20` | Executions, newest first |
+| POST | `/api/runs/{id}/retry` | DEAD runs only (409 otherwise); resets attempts |
+
+Every error has the same shape:
+
+```json
+{ "timestamp": "...", "status": 400, "error": "Bad Request",
+  "message": "Request validation failed", "path": "/api/jobs",
+  "fieldErrors": [ { "field": "name", "message": "must not be blank" } ] }
+```
+
+## Tests
+
+```powershell
+.\mvnw.cmd test      # unit tests (no Docker)
+.\mvnw.cmd verify    # unit + integration tests (needs Docker for Testcontainers)
+```
+
+The integration tests in `WorkerIT` cover the required guarantees against real PostgreSQL:
+
+* two workers never claim the same run while its lease is valid (200 runs, two concurrent claimers);
+* an expired lease is recovered by another worker;
+* a worker with an old claim cannot save its result;
+* retries stop at the maximum and the run becomes `DEAD`.
+
+## Crash demo (Stage 6)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File demo\crash-demo.ps1 -Jobs 1000 -SleepMs 2000 -KillAfterSeconds 15
+```
+
+Creates 1,000 jobs, kills `worker2` with SIGKILL mid-run, waits for everything to finish and reports
+completed, dead, lost and repeated runs. The report is saved under `demo/results/` with the command used.
+
+## Measured results
+
+None yet. This section will only contain numbers copied from a `demo/results/` report, next to the
+command that produced them.
