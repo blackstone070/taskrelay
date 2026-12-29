@@ -5,7 +5,6 @@ import com.taskrelay.job.JobRun;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -27,9 +26,10 @@ import java.util.List;
  * Runs are created up to {@code lookahead} ahead of time; workers only claim them once run_at has passed.
  * Fire times missed by more than {@code misfireGrace} (e.g. all workers were down) are skipped,
  * so a long outage doesn't cause a burst of old runs.
+ *
+ * The bean always exists; taskrelay.cron.enabled only switches the automatic schedule (SchedulingConfig).
  */
 @Component
-@ConditionalOnProperty(name = "taskrelay.cron.enabled", havingValue = "true", matchIfMissing = true)
 public class CronPlanner {
 
     private static final Logger log = LoggerFactory.getLogger(CronPlanner.class);
