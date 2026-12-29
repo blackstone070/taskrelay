@@ -3,6 +3,8 @@
 A distributed job scheduler. Users create one-time or cron jobs over a REST API; several identical
 workers share the work through PostgreSQL. If a worker crashes, another one recovers its jobs.
 
+Live: https://taskrelay-g5mi.onrender.com/swagger-ui.html (Render free plan: first request after idle takes ~1 min; API needs the X-API-Key header)
+
 Stack: Java 21, Spring Boot 4.2, Spring Data JPA + JdbcClient, PostgreSQL 17, Flyway, JUnit 5, Mockito,
 Testcontainers, Docker Compose, GitHub Actions, springdoc OpenAPI, Actuator + Prometheus.
 No Kafka, Redis or Kubernetes: PostgreSQL row locks do the coordination.
