@@ -178,7 +178,8 @@ until everything settles and reports from the database:
 * **repeated**: runs with `attempt > 1`, i.e. whose handler started more than once. These are the runs
   worker2 had in flight when it died: at-least-once delivery in action.
 
-The measured numbers are in the README, next to the command that produced them.
+The measured numbers are in the README, next to the command that produced them: in the recorded run,
+1000 of 1000 runs completed, 0 were lost, and the 4 runs worker2 had in flight were the 4 repeated ones.
 
 ### Interview questions
 1. **Why SIGKILL and not SIGTERM?** SIGTERM triggers graceful shutdown and the worker finishes cleanly;

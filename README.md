@@ -158,5 +158,29 @@ completed, dead, lost and repeated runs. The report is saved under `demo/results
 
 ## Measured results
 
-None yet. This section will only contain numbers copied from a `demo/results/` report, next to the
-command that produced them.
+Only numbers copied from a report in `demo/results/`, next to the command that produced them.
+
+### Crash demo, 2026-12-29
+
+Command: `pwsh demo/crash-demo.ps1 -Jobs 1000 -SleepMs 2000 -KillAfterSeconds 15`
+Ran in GitHub Actions (workflow **Crash demo**, run
+[52519979694](https://github.com/blackstone070/taskrelay/actions/runs/52519979694)) on an Ubuntu runner
+with 4 CPUs; Postgres and the 3 workers shared that one machine through Docker Compose.
+Full report: [demo/results/crash-demo-20261229-122616.txt](demo/results/crash-demo-20261229-122616.txt)
+
+worker2 was killed with SIGKILL while 4 of its runs were `RUNNING`.
+
+| | Runs |
+|---|---|
+| Jobs created | 1000 |
+| Completed (`SUCCESS`) | 1000 |
+| Dead | 0 |
+| Lost (never finished) | 0 |
+| Repeated (handler started more than once) | 4 |
+| Completed by worker1 / worker2 / worker3 | 480 / 42 / 478 |
+
+The 4 repeated runs are the 4 that worker2 had in flight: their leases expired and other workers ran
+them again, with the same idempotency key (at-least-once delivery). This is one run on one machine,
+not a benchmark; it shows correctness, not throughput.
+
+To reproduce: GitHub → Actions → **Crash demo** → Run workflow, or run the command above locally.

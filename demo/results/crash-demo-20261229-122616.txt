@@ -1,0 +1,22 @@
+TaskRelay crash demo
+Command:   pwsh demo/crash-demo.ps1 -Jobs 1000 -SleepMs 2000 -KillAfterSeconds 15
+Run tag:   crash-demo-20261229-122616
+Machine:   Ubuntu 26.04.1 LTS, 4 CPUs
+Killed:    worker2 (SIGKILL) at 2026-12-29T12:26:41.1816956Z, 4 run(s) were RUNNING on it
+
+Jobs created:                       1000
+Runs in database:                   1000
+Completed (SUCCESS):                1000
+Dead (DEAD):                        0
+Lost (never finished):              0
+Missing (job without a run):        0
+Repeated (handler started > once):  4
+Recovered after a crash and done:   4
+
+Completed per worker:
+worker1: 480
+worker2: 42
+worker3: 478
+
+"Repeated" counts runs whose attempt counter is above 1: their handler was started more than once
+(at-least-once delivery). Every repeated run carried the same idempotency key on each attempt.
