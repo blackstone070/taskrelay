@@ -3,7 +3,8 @@
 A distributed job scheduler. Users create one-time or cron jobs over a REST API; several identical
 workers share the work through PostgreSQL. If a worker crashes, another one recovers its jobs.
 
-Live: https://taskrelay-g5mi.onrender.com/swagger-ui.html (Render free plan: first request after idle takes ~1 min; API needs the X-API-Key header)
+Live dashboard: https://taskrelay-g5mi.onrender.com (Render free plan: first request after idle takes ~1 min; the dashboard asks for the API key).
+API docs: https://taskrelay-g5mi.onrender.com/swagger-ui.html
 
 Stack: Java 21, Spring Boot 4.2, Spring Data JPA + JdbcClient, PostgreSQL 17, Flyway, JUnit 5, Mockito,
 Testcontainers, Docker Compose, GitHub Actions, springdoc OpenAPI, Actuator + Prometheus.
@@ -71,6 +72,7 @@ Stop it with `docker compose down` (add `-v` to also delete the database).
 This starts PostgreSQL and three identical instances (API + worker each) on ports 8081, 8082 and 8083.
 The demo API key is `local-demo-key-change-me` (set `TASKRELAY_API_KEY` to change it).
 
+* Dashboard: http://localhost:8081 (paste the key once; it is kept in your browser's localStorage)
 * Swagger UI: http://localhost:8081/swagger-ui.html (click **Authorize**, paste the key)
 * Health: http://localhost:8081/actuator/health
 * Metrics: http://localhost:8081/actuator/prometheus (`taskrelay_runs_*`)
@@ -105,11 +107,19 @@ Cron uses Spring's 6-field format (`second minute hour day month weekday`):
 
 1. Render dashboard → **New** → **Blueprint** → connect GitHub and pick this repository → **Apply**.
 2. When the deploy is live, open the service → **Environment** and copy `TASKRELAY_API_KEY`.
-3. Open `https://<your-service>.onrender.com/swagger-ui.html`, click **Authorize**, paste the key.
+3. Open `https://<your-service>.onrender.com` and paste the key into the dashboard (or use `/swagger-ui.html` → **Authorize**).
 
 On Render's free plan the service sleeps after about 15 minutes without HTTP traffic (the worker sleeps
 with it), and the free database expires after 30 days. Runs that were due while it slept are picked
 up on the next request that wakes it.
+
+## Dashboard
+
+`/` serves a small dashboard (`src/main/resources/static`: one HTML, one CSS, one JS file, no framework,
+no build step). It calls the same `/api/**` endpoints with the `X-API-Key` header and refreshes every 3 s:
+overview cards (jobs, runs per status), a workers table, a jobs table with Pause/Resume, a live runs table
+with status filters and Retry for DEAD runs, and a form to create one-time or cron jobs.
+All server data is written with `textContent`, never `innerHTML`, so a job named `<script>` stays text.
 
 ## API
 
@@ -124,6 +134,8 @@ All `/api/**` calls need the `X-API-Key` header.
 | POST | `/api/jobs/{id}/resume` | Cron jobs skip fire times missed while paused |
 | GET | `/api/jobs/{id}/runs?page=0&size=20` | Executions, newest first |
 | POST | `/api/runs/{id}/retry` | DEAD runs only (409 otherwise); resets attempts |
+| GET | `/api/runs?status=DEAD&size=25` | Runs of all jobs, most recently changed first; `status` optional |
+| GET | `/api/stats` | Job counts, run counts per status, per-worker activity (feeds the dashboard) |
 
 Every error has the same shape:
 

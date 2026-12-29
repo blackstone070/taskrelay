@@ -21,7 +21,12 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.is;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -244,10 +249,53 @@ class JobApiIT extends IntegrationTestBase {
     // ---------- Stage 5 ----------
 
     @Test
-    void rootRedirectsToSwaggerUiWithoutApiKey() throws Exception {
+    void rootServesDashboardWithoutApiKey() throws Exception {
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/"))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(header().string("Location", containsString("/swagger-ui.html")));
+                .andExpect(status().isOk())
+                .andExpect(forwardedUrl("/index.html"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/index.html"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("TaskRelay Dashboard")));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/dashboard.js"))
+                .andExpect(status().isOk());
+    }
+
+    // ---------- Dashboard endpoints ----------
+
+    @Test
+    void statsCountJobsRunsAndWorkers() throws Exception {
+        long id = createJob(ONE_TIME_JOB);
+        jdbc.sql("UPDATE job_runs SET status = 'SUCCESS', worker_id = 'stats-test-worker' WHERE job_id = :id")
+                .param("id", id)
+                .update();
+
+        mvc.perform(get("/api/stats"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.jobs.total").value(greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.jobs.oneTime").value(greaterThanOrEqualTo(1)))
+                // all four statuses are always present, even when their count is 0
+                .andExpect(jsonPath("$.runsByStatus.SCHEDULED").exists())
+                .andExpect(jsonPath("$.runsByStatus.RUNNING").exists())
+                .andExpect(jsonPath("$.runsByStatus.DEAD").exists())
+                .andExpect(jsonPath("$.runsByStatus.SUCCESS").value(greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.workers[?(@.workerId == 'stats-test-worker')].succeeded").value(hasItem(1)));
+    }
+
+    @Test
+    void listAllRunsFiltersByStatus() throws Exception {
+        long id = createJob(ONE_TIME_JOB);
+        jdbc.sql("UPDATE job_runs SET status = 'DEAD', last_error = 'boom' WHERE job_id = :id")
+                .param("id", id)
+                .update();
+
+        mvc.perform(get("/api/runs").param("status", "DEAD").param("size", "100"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].status").value(everyItem(is("DEAD"))))
+                .andExpect(jsonPath("$.content[?(@.jobId == " + id + ")].lastError").value(hasItem("boom")));
+
+        mvc.perform(get("/api/runs").param("status", "NOT_A_STATUS"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
     }
 
     @Test

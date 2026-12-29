@@ -72,6 +72,7 @@ Invoke-RestMethod -Method Post "$BaseUrl/api/jobs/$($cron.id)/pause" -Headers $h
 Write-Host "   paused. Resume with: POST $BaseUrl/api/jobs/$($cron.id)/resume"
 
 Write-Host ""
+Write-Host "Dashboard:   $BaseUrl/   (paste key: $ApiKey)"
 Write-Host "Swagger UI:  $BaseUrl/swagger-ui.html   (Authorize with key: $ApiKey)"
 Write-Host "Metrics:     $BaseUrl/actuator/prometheus"
 Write-Host "Worker logs: docker compose logs -f worker1 worker2 worker3"

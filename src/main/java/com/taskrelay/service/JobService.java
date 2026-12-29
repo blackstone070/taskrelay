@@ -15,6 +15,7 @@ import com.taskrelay.job.JobRepository;
 import com.taskrelay.job.JobRun;
 import com.taskrelay.job.JobRunRepository;
 import com.taskrelay.job.JobType;
+import com.taskrelay.job.RunStatus;
 import com.taskrelay.job.ScheduleType;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -126,6 +127,15 @@ public class JobService {
     public PageResponse<RunResponse> listRuns(Long jobId, Pageable pageable) {
         findJob(jobId); // 404 for an unknown job instead of an empty page
         return PageResponse.of(jobRunRepository.findByJobId(jobId, pageable), RunResponse::from);
+    }
+
+    /** Runs of all jobs, optionally only one status; used by the dashboard's live run feed. */
+    @Transactional(readOnly = true)
+    public PageResponse<RunResponse> listAllRuns(RunStatus status, Pageable pageable) {
+        var page = status == null
+                ? jobRunRepository.findAll(pageable)
+                : jobRunRepository.findByStatus(status, pageable);
+        return PageResponse.of(page, RunResponse::from);
     }
 
     /** Only DEAD runs can be retried; the attempt counter starts again from zero. */

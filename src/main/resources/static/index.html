@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TaskRelay Dashboard</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">⇄</span>
+    <div>
+      <h1>TaskRelay</h1>
+      <p class="tagline">Distributed job scheduler · PostgreSQL · SKIP LOCKED · leases &amp; fencing</p>
+    </div>
+  </div>
+  <nav class="toplinks">
+    <span id="health" class="health" title="GET /actuator/health">checking…</span>
+    <a href="/swagger-ui.html" target="_blank" rel="noopener">API docs</a>
+    <a href="/actuator/prometheus" target="_blank" rel="noopener">Metrics</a>
+    <a href="https://github.com/blackstone070/taskrelay" target="_blank" rel="noopener">GitHub</a>
+    <button id="logout" class="btn ghost small" hidden>Forget key</button>
+  </nav>
+</header>
+
+<!-- Shown until a valid API key is entered. -->
+<section id="gate" class="gate" hidden>
+  <form id="key-form" class="card gate-card">
+    <h2>Connect to the API</h2>
+    <p class="muted">Every <code>/api</code> call needs the <code>X-API-Key</code> header. The key is kept only in this
+      browser (localStorage) and sent only to this server.</p>
+    <label for="key-input">API key</label>
+    <input id="key-input" type="password" autocomplete="off" required minlength="16" placeholder="Paste your TASKRELAY_API_KEY">
+    <p id="key-error" class="error" hidden></p>
+    <button class="btn primary" type="submit">Connect</button>
+    <p class="muted small">Running locally with Docker Compose? The demo key is <code>local-demo-key-change-me</code>.</p>
+  </form>
+</section>
+
+<main id="app" hidden>
+  <!-- Overview cards -->
+  <section class="cards" aria-label="Overview">
+    <div class="card stat"><span class="label">Jobs</span><span class="value" id="s-jobs">–</span><span class="sub" id="s-jobs-sub"></span></div>
+    <div class="card stat scheduled"><span class="label">Scheduled</span><span class="value" id="s-SCHEDULED">–</span><span class="sub">waiting for a worker</span></div>
+    <div class="card stat running"><span class="label">Running</span><span class="value" id="s-RUNNING">–</span><span class="sub">claimed, lease held</span></div>
+    <div class="card stat success"><span class="label">Success</span><span class="value" id="s-SUCCESS">–</span><span class="sub">finished</span></div>
+    <div class="card stat dead"><span class="label">Dead</span><span class="value" id="s-DEAD">–</span><span class="sub">out of attempts</span></div>
+  </section>
+  <div class="statusbar" id="statusbar" aria-label="Run status distribution"></div>
+
+  <div class="grid">
+    <!-- Jobs -->
+    <section class="card panel">
+      <div class="panel-head">
+        <h2>Jobs</h2>
+        <button id="new-job" class="btn primary small">+ New job</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Job</th><th>Schedule</th><th>Next fire</th><th>State</th><th></th></tr></thead>
+          <tbody id="jobs-body"></tbody>
+        </table>
+      </div>
+      <div class="pager">
+        <button id="jobs-prev" class="btn ghost small">‹ Prev</button>
+        <span id="jobs-page" class="muted small"></span>
+        <button id="jobs-next" class="btn ghost small">Next ›</button>
+      </div>
+    </section>
+
+    <!-- Workers -->
+    <section class="card panel">
+      <div class="panel-head">
+        <h2>Workers</h2>
+        <span class="muted small">from claimed runs</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Worker</th><th class="num">Success</th><th class="num">Running</th><th class="num">Dead</th><th>Last activity</th></tr></thead>
+          <tbody id="workers-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- Runs -->
+  <section class="card panel">
+    <div class="panel-head">
+      <h2 id="runs-title">Live runs</h2>
+      <div class="tabs" id="run-tabs" role="tablist">
+        <button data-status="" class="tab active">All</button>
+        <button data-status="RUNNING" class="tab">Running</button>
+        <button data-status="SCHEDULED" class="tab">Scheduled</button>
+        <button data-status="SUCCESS" class="tab">Success</button>
+        <button data-status="DEAD" class="tab">Dead</button>
+      </div>
+      <span id="job-filter" class="chip" hidden></span>
+      <label class="auto"><input type="checkbox" id="auto" checked> Auto-refresh</label>
+      <span id="updated" class="muted small"></span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Run</th><th>Job</th><th>Status</th><th class="num">Attempt</th><th>Worker</th><th class="num">Claim #</th><th>Scheduled</th><th>Updated</th><th></th></tr></thead>
+        <tbody id="runs-body"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<!-- Create-job dialog -->
+<dialog id="job-dialog">
+  <form id="job-form" method="dialog" novalidate>
+    <h2>New job</h2>
+    <label for="f-name">Name</label>
+    <input id="f-name" required maxlength="200" placeholder="e.g. nightly report">
+
+    <div class="row">
+      <div>
+        <label for="f-type">Type</label>
+        <select id="f-type">
+          <option value="LOG_MESSAGE">LOG_MESSAGE – write a log line</option>
+          <option value="HTTP_CALL">HTTP_CALL – call an allowed URL</option>
+        </select>
+      </div>
+      <div>
+        <label for="f-attempts">Max attempts</label>
+        <input id="f-attempts" type="number" min="1" max="20" value="3">
+      </div>
+    </div>
+
+    <div id="log-fields">
+      <label for="f-message">Message</label>
+      <input id="f-message" placeholder="hello from the dashboard">
+    </div>
+    <div id="http-fields" hidden>
+      <div class="row">
+        <div class="narrow">
+          <label for="f-method">Method</label>
+          <select id="f-method"><option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option></select>
+        </div>
+        <div>
+          <label for="f-url">URL</label>
+          <input id="f-url" placeholder="https://httpbin.org/get">
+        </div>
+      </div>
+      <p class="muted small">Only hosts on the server's allowlist are accepted (default: httpbin.org).</p>
+    </div>
+
+    <fieldset>
+      <legend>Schedule</legend>
+      <label class="inline"><input type="radio" name="sched" value="NOW" checked> Run once, now</label>
+      <label class="inline"><input type="radio" name="sched" value="AT"> Run once, at…</label>
+      <label class="inline"><input type="radio" name="sched" value="CRON"> Repeat (cron)</label>
+      <div id="at-fields" hidden>
+        <input id="f-at" type="datetime-local">
+      </div>
+      <div id="cron-fields" hidden>
+        <div class="row">
+          <div>
+            <label for="f-cron">Cron (sec min hour day month weekday)</label>
+            <input id="f-cron" value="*/10 * * * * *">
+          </div>
+          <div>
+            <label for="f-tz">Time zone</label>
+            <input id="f-tz" list="tz-list">
+            <datalist id="tz-list"></datalist>
+          </div>
+        </div>
+        <div class="presets">
+          <button type="button" class="btn ghost small" data-cron="*/10 * * * * *">every 10 s</button>
+          <button type="button" class="btn ghost small" data-cron="0 * * * * *">every minute</button>
+          <button type="button" class="btn ghost small" data-cron="0 0 * * * *">hourly</button>
+          <button type="button" class="btn ghost small" data-cron="0 0 2 * * *">daily 02:00</button>
+        </div>
+      </div>
+    </fieldset>
+
+    <ul id="form-errors" class="error" hidden></ul>
+    <div class="actions">
+      <button type="button" id="job-cancel" class="btn ghost">Cancel</button>
+      <button type="submit" class="btn primary">Create job</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

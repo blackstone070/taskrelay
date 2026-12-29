@@ -14,6 +14,9 @@ public interface JobRunRepository extends JpaRepository<JobRun, Long> {
     /** Spring Data builds the SQL from the method name: WHERE job_id = ? */
     Page<JobRun> findByJobId(Long jobId, Pageable pageable);
 
+    /** GET /api/runs?status=DEAD: WHERE status = ? */
+    Page<JobRun> findByStatus(RunStatus status, Pageable pageable);
+
     /**
      * POST /api/runs/{id}/retry. The "AND status = 'DEAD'" makes it safe: it can never touch a run
      * that a worker owns. Returns the number of rows changed (0 or 1).
