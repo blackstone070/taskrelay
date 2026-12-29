@@ -244,6 +244,13 @@ class JobApiIT extends IntegrationTestBase {
     // ---------- Stage 5 ----------
 
     @Test
+    void rootRedirectsToSwaggerUiWithoutApiKey() throws Exception {
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(header().string("Location", containsString("/swagger-ui.html")));
+    }
+
+    @Test
     void requestsWithoutApiKeyAreRejected() throws Exception {
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/jobs"))
                 .andExpect(status().isUnauthorized())
