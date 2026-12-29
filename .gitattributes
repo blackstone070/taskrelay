@@ -1,0 +1,4 @@
+# Keep wrapper line endings correct on every OS (the Linux CI runner needs LF in mvnw)
+/mvnw text eol=lf
+*.cmd text eol=crlf
+*.sh text eol=lf
