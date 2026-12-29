@@ -2,7 +2,8 @@ spring:
   application:
     name: taskrelay
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/taskrelay}
+    # Either DB_URL (Docker Compose) or DB_HOST/DB_PORT/DB_NAME (Render gives these separately).
+    url: ${DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:taskrelay}}
     username: ${DB_USER:taskrelay}
     password: ${DB_PASSWORD:taskrelay}
   jpa:

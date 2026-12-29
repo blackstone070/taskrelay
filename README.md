@@ -84,6 +84,18 @@ Cron uses Spring's 6-field format (`second minute hour day month weekday`):
   "payload": { "url": "https://httpbin.org/post", "method": "POST", "body": "{}" } }
 ```
 
+## Deploy to Render
+
+`render.yaml` is a Render Blueprint: one Docker web service (API + worker) and one PostgreSQL database.
+
+1. Render dashboard → **New** → **Blueprint** → connect GitHub and pick this repository → **Apply**.
+2. When the deploy is live, open the service → **Environment** and copy `TASKRELAY_API_KEY`.
+3. Open `https://<your-service>.onrender.com/swagger-ui.html`, click **Authorize**, paste the key.
+
+On Render's free plan the service sleeps after about 15 minutes without HTTP traffic (the worker sleeps
+with it), and the free database expires after 30 days. Runs that were due while it slept are picked
+up on the next request that wakes it.
+
 ## API
 
 All `/api/**` calls need the `X-API-Key` header.

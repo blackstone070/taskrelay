@@ -1,0 +1,48 @@
+# Render Blueprint: one web service (API + worker, built from the Dockerfile) and one PostgreSQL database.
+# Deploy: Render dashboard -> New -> Blueprint -> pick this repository.
+services:
+  - type: web
+    name: taskrelay
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    autoDeploy: true
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: DB_HOST
+        fromDatabase:
+          name: taskrelay-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: taskrelay-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: taskrelay-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: taskrelay-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: taskrelay-db
+          property: password
+      # Render generates a random key; read it in the dashboard under Environment.
+      - key: TASKRELAY_API_KEY
+        generateValue: true
+      - key: WORKER_THREADS
+        value: "2"
+      - key: HTTP_ALLOWED_HOSTS
+        value: httpbin.org
+      - key: JAVA_TOOL_OPTIONS
+        value: "-XX:MaxRAMPercentage=70"
+
+databases:
+  - name: taskrelay-db
+    plan: free
+    region: singapore
+    databaseName: taskrelay
+    user: taskrelay
