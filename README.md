@@ -34,6 +34,9 @@ No Kafka, Redis or Kubernetes: PostgreSQL row locks do the coordination.
   sent to HTTP targets as the `Idempotency-Key` header.
 * Times are stored in UTC (`TIMESTAMPTZ`); each cron job is evaluated in its own `timeZone`.
 
+New to the code? Start with [docs/LEARNING.md](docs/LEARNING.md): every part explained simply, stage by
+stage, with interview questions and answers.
+
 Code map:
 
 | Package | What |
@@ -49,11 +52,21 @@ Code map:
 
 ## Run it
 
-Needs Java 21 and Docker Desktop.
+Needs Docker Desktop (Java 21 only if you want to build or test outside Docker).
+
+**Quickest: one script.** Starts everything, creates a one-time job and a cron job, shows the runs:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File demo\try-it.ps1
+```
+
+Or start the stack yourself:
 
 ```powershell
 docker compose up -d --build
 ```
+
+Stop it with `docker compose down` (add `-v` to also delete the database).
 
 This starts PostgreSQL and three identical instances (API + worker each) on ports 8081, 8082 and 8083.
 The demo API key is `local-demo-key-change-me` (set `TASKRELAY_API_KEY` to change it).

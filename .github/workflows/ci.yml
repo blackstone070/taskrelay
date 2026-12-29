@@ -22,5 +22,19 @@ jobs:
       - name: Build and test
         run: ./mvnw -B verify
 
-      - name: Build Docker image
-        run: docker build -t taskrelay:ci .
+  # Starts the real Docker Compose stack (Postgres + 3 instances built from the Dockerfile) and runs the
+  # local tour script against it, so a container that fails to start breaks the build.
+  compose-smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Run demo/try-it.ps1 against docker compose
+        shell: pwsh
+        run: ./demo/try-it.ps1
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --tail 100
