@@ -29,7 +29,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.random.RandomGenerator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -248,7 +247,7 @@ class WorkerIT extends IntegrationTestBase {
         return new RunExecutor(
                 new HandlerRegistry(List.of(failingLog, unusedHttp)),
                 store,
-                new RetryPolicy(Duration.ofSeconds(10), Duration.ofMinutes(5), RandomGenerator.getDefault()),
+                new RetryPolicy(Duration.ofSeconds(10), Duration.ofMinutes(5), new java.util.Random()),
                 JsonMapper.builder().build(),
                 new WorkerMetrics(new SimpleMeterRegistry()),
                 Clock.systemUTC());
