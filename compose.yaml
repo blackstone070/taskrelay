@@ -1,0 +1,53 @@
+# Postgres + 3 identical TaskRelay instances. Each one serves the API AND runs a worker.
+#   docker compose up -d --build
+#   API: http://localhost:8081, :8082, :8083 (all share one database)
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: taskrelay
+      POSTGRES_USER: taskrelay
+      POSTGRES_PASSWORD: taskrelay   # local demo only, never reuse
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U taskrelay"]
+      interval: 5s
+      retries: 10
+
+  worker1: &worker
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment: &env
+      DB_URL: jdbc:postgresql://postgres:5432/taskrelay
+      DB_USER: taskrelay
+      DB_PASSWORD: taskrelay
+      TASKRELAY_API_KEY: ${TASKRELAY_API_KEY:-local-demo-key-change-me}
+      WORKER_ID: worker1
+      HTTP_ALLOWED_HOSTS: httpbin.org
+    ports:
+      - "8081:8080"
+    stop_grace_period: 45s   # longer than the app's shutdown grace
+
+  worker2:
+    <<: *worker
+    environment:
+      <<: *env
+      WORKER_ID: worker2
+    ports:
+      - "8082:8080"
+
+  worker3:
+    <<: *worker
+    environment:
+      <<: *env
+      WORKER_ID: worker3
+    ports:
+      - "8083:8080"
+
+volumes:
+  pgdata:
