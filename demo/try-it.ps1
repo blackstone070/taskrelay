@@ -20,9 +20,12 @@ $env:TASKRELAY_API_KEY = $ApiKey
 $headers = @{ 'X-API-Key' = $ApiKey }
 
 function Show-Runs([long]$jobId, [string]$label) {
-    $page = Invoke-RestMethod "$BaseUrl/api/jobs/$jobId/runs?size=5" -Headers $headers
-    Write-Host "   $label - $($page.totalElements) run(s):"
-    foreach ($r in $page.content) {
+    $page = Invoke-RestMethod "$BaseUrl/api/jobs/$jobId/runs?size=100" -Headers $headers
+    # Cron runs are planned up to 1 minute ahead; show only the ones a worker has picked up.
+    $picked = @($page.content | Where-Object { $_.status -ne 'SCHEDULED' })
+    $planned = $page.content.Count - $picked.Count
+    Write-Host "   $label - $($picked.Count) run(s) executed, $planned planned ahead:"
+    foreach ($r in $picked | Select-Object -First 6) {
         Write-Host ("     run {0,-4} {1,-9} attempt={2} worker={3} scheduled={4}" -f $r.id, $r.status, $r.attempt, $r.workerId, $r.scheduledTime)
     }
 }
