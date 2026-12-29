@@ -22,7 +22,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
-$commandLine = "demo\crash-demo.ps1 -Jobs $Jobs -SleepMs $SleepMs -KillAfterSeconds $KillAfterSeconds"
+$commandLine = "pwsh demo/crash-demo.ps1 -Jobs $Jobs -SleepMs $SleepMs -KillAfterSeconds $KillAfterSeconds"
 $env:TASKRELAY_API_KEY = $ApiKey
 $ports = 8081, 8082, 8083
 $headers = @{ 'X-API-Key' = $ApiKey }
@@ -102,6 +102,7 @@ $report = @"
 TaskRelay crash demo
 Command:   $commandLine
 Run tag:   $tag
+Machine:   $([System.Runtime.InteropServices.RuntimeInformation]::OSDescription), $([Environment]::ProcessorCount) CPUs
 Killed:    worker2 (SIGKILL) at $killedAt, $runningOnWorker2 run(s) were RUNNING on it
 
 Jobs created:                       $created
@@ -120,8 +121,8 @@ $byWorker
 (at-least-once delivery). Every repeated run carried the same idempotency key on each attempt.
 "@
 
-New-Item -ItemType Directory -Force (Join-Path $root 'demo\results') | Out-Null
-$file = Join-Path $root "demo\results\$tag.txt"
+New-Item -ItemType Directory -Force (Join-Path $root 'demo/results') | Out-Null
+$file = Join-Path $root "demo/results/$tag.txt"
 $report | Out-File -Encoding utf8 $file
 Write-Host ""
 Write-Host $report

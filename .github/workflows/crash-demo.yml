@@ -1,0 +1,42 @@
+name: Crash demo
+
+# Run by hand: GitHub -> Actions -> "Crash demo" -> Run workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      jobs:
+        description: Number of jobs to create
+        default: '1000'
+      sleepMs:
+        description: Work per run in milliseconds
+        default: '2000'
+      killAfterSeconds:
+        description: Seconds after creating the jobs before worker2 is killed
+        default: '15'
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      # Starts Postgres + 3 workers, creates the jobs, kills worker2 with SIGKILL, writes a report.
+      - name: Run crash demo
+        shell: pwsh
+        run: >
+          ./demo/crash-demo.ps1
+          -Jobs ${{ inputs.jobs }}
+          -SleepMs ${{ inputs.sleepMs }}
+          -KillAfterSeconds ${{ inputs.killAfterSeconds }}
+
+      - name: Worker logs (last lines)
+        if: always()
+        run: docker compose logs --tail 40 worker1 worker2 worker3
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crash-demo-report
+          path: demo/results/
